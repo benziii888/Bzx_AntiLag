@@ -1,3 +1,9 @@
+--[[ BZX HUB - Anti Lag (smooth)
+	RightControl = show / hide panel
+	Semua perubahan diproses sedikit demi sedikit per frame (tidak freeze)
+	dan bisa dikembalikan dengan mematikan toggle.
+]]
+
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local RS = game:GetService("RunService")
