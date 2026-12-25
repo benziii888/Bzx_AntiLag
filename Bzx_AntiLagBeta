@@ -1,0 +1,606 @@
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local RS = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local TweenService = game:GetService("TweenService")
+local HttpService = game:GetService("HttpService")
+local Stats = game:GetService("Stats")
+local CoreGui = game:GetService("CoreGui")
+local LP = Players.LocalPlayer
+
+local env = getgenv and getgenv() or _G
+if env.BZXAntiLagStop then pcall(env.BZXAntiLagStop) end
+
+local S = {
+	NoPost = false, NoShadows = false, NoPartShadows = false, LowQuality = false,
+	NoParticles = false, NoLights = false, NoSky = false, SimpleWater = false,
+	NoGrass = false, SmoothMat = false, NoTextures = false, NoMeshTex = false,
+	HideOthers = false, No3D = false,
+	FPSUnlock = false, FPSCap = 0,
+	Budget = 3, Monitor = true, AutoClean = false, AutoLoad = true,
+}
+
+local ConfigFolder = "BZX_AntiLag_Configs"
+local ConfigNameBox, CurrentBuild, CurrentTabId
+local conns = {}
+local alive = true
+
+local function Connect(sig, fn)
+	local c = sig:Connect(fn)
+	conns[#conns + 1] = c
+	return c
+end
+
+-- ========== THEME / WINDOW ==========
+local T = {
+	Panel = Color3.fromRGB(24, 24, 26), PanelT = 0.12,
+	Row = Color3.fromRGB(48, 48, 50), RowT = 0.35,
+	RowHover = Color3.fromRGB(62, 62, 66),
+	Text = Color3.fromRGB(255, 255, 255), SubText = Color3.fromRGB(150, 150, 156),
+	SwitchOff = Color3.fromRGB(36, 36, 40), SwitchOn = Color3.fromRGB(92, 92, 98),
+	KnobOff = Color3.fromRGB(190, 190, 196), KnobOn = Color3.fromRGB(255, 255, 255),
+	Accent = Color3.fromRGB(240, 240, 245), Track = Color3.fromRGB(60, 60, 66),
+}
+
+local function Tw(o, t, props)
+	TweenService:Create(o, TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props):Play()
+end
+
+local function New(class, props, parent)
+	local o = Instance.new(class)
+	for k, v in pairs(props) do o[k] = v end
+	o.Parent = parent
+	return o
+end
+
+local function Corner(o, r)
+	New("UICorner", {CornerRadius = r or UDim.new(0, 8)}, o)
+end
+
+local function Label(parent, txt, size, pos, textSize, font, color)
+	return New("TextLabel", {
+		Size = size, Position = pos, BackgroundTransparency = 1, Text = txt,
+		TextSize = textSize or 13, Font = font or Enum.Font.GothamMedium,
+		TextColor3 = color or T.Text, TextXAlignment = Enum.TextXAlignment.Left,
+	}, parent)
+end
+
+local SG = New("ScreenGui", {
+	Name = "BZX_AntiLag", ResetOnSpawn = false, IgnoreGuiInset = true,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 999999999,
+}, CoreGui)
+
+local FULL = UDim2.new(0, 620, 0, 440)
+local Main = New("Frame", {
+	Size = FULL, Position = UDim2.new(0.5, -310, 0.5, -220),
+	BackgroundColor3 = T.Panel, BackgroundTransparency = T.PanelT,
+	BorderSizePixel = 0, Active = true, Draggable = true, ClipsDescendants = true,
+}, SG)
+Corner(Main, UDim.new(0, 14))
+New("UIStroke", {Color = T.Text, Transparency = 0.9}, Main)
+
+Label(Main, "BZX HUB", UDim2.new(1, -140, 0, 22), UDim2.new(0, 18, 0, 8), 15, Enum.Font.GothamBold)
+Label(Main, "Anti Lag", UDim2.new(1, -140, 0, 16), UDim2.new(0, 18, 0, 29), 12, Enum.Font.Gotham, T.SubText)
+
+local function TitleBtn(txt, x)
+	local b = New("TextButton", {
+		Size = UDim2.new(0, 28, 0, 28), Position = UDim2.new(1, x, 0, 12),
+		BackgroundTransparency = 1, Text = txt, TextColor3 = T.SubText,
+		TextSize = 20, Font = Enum.Font.GothamBold,
+	}, Main)
+	b.MouseEnter:Connect(function() Tw(b, 0.12, {TextColor3 = T.Text}) end)
+	b.MouseLeave:Connect(function() Tw(b, 0.12, {TextColor3 = T.SubText}) end)
+	return b
+end
+local Close = TitleBtn("×", -40)
+local Minimize = TitleBtn("–", -72)
+
+local Side = New("Frame", {Size = UDim2.new(0, 156, 1, -70), Position = UDim2.new(0, 12, 0, 58), BackgroundTransparency = 1}, Main)
+local PageTitle = Label(Main, "Boost", UDim2.new(1, -196, 0, 34), UDim2.new(0, 182, 0, 54), 26, Enum.Font.GothamBold)
+local Content = New("ScrollingFrame", {
+	Size = UDim2.new(1, -194, 1, -104), Position = UDim2.new(0, 182, 0, 94),
+	BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3,
+	ScrollBarImageColor3 = Color3.fromRGB(120, 120, 126), CanvasSize = UDim2.new(),
+}, Main)
+local Layout = New("UIListLayout", {SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6)}, Content)
+Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+	Content.CanvasSize = UDim2.new(0, 0, 0, Layout.AbsoluteContentSize.Y + 12)
+end)
+
+local minimized = false
+Close.MouseButton1Click:Connect(function() Main.Visible = false end)
+Minimize.MouseButton1Click:Connect(function()
+	minimized = not minimized
+	Side.Visible, PageTitle.Visible, Content.Visible = not minimized, not minimized, not minimized
+	Tw(Main, 0.2, {Size = minimized and UDim2.new(0, 620, 0, 52) or FULL})
+end)
+
+local SearchFrame = New("Frame", {Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = T.Row, BackgroundTransparency = T.RowT, BorderSizePixel = 0}, Side)
+Corner(SearchFrame)
+Label(SearchFrame, "🔍", UDim2.new(0, 24, 1, 0), UDim2.new(0, 10, 0, 0), 13)
+local SearchBox = New("TextBox", {
+	Size = UDim2.new(1, -40, 1, 0), Position = UDim2.new(0, 34, 0, 0), BackgroundTransparency = 1,
+	Text = "", PlaceholderText = "Search...", PlaceholderColor3 = T.SubText, TextColor3 = T.Text,
+	TextSize = 13, Font = Enum.Font.GothamMedium, TextXAlignment = Enum.TextXAlignment.Left,
+	ClearTextOnFocus = false,
+}, SearchFrame)
+SearchBox:GetPropertyChangedSignal("Text"):Connect(function()
+	local q = SearchBox.Text:lower()
+	for _, c in ipairs(Content:GetChildren()) do
+		if c:IsA("GuiObject") then
+			c.Visible = q == "" or (c.Name ~= "__sec" and c.Name:lower():find(q, 1, true) ~= nil)
+		end
+	end
+end)
+
+-- FPS / ping / memory monitor
+local Mon = New("Frame", {Size = UDim2.new(0, 290, 0, 30), Position = UDim2.new(0.5, -145, 0, 8), BackgroundColor3 = T.Panel, BackgroundTransparency = T.PanelT, BorderSizePixel = 0}, SG)
+Corner(Mon)
+local MonLabel = Label(Mon, "", UDim2.new(1, -16, 1, 0), UDim2.new(0, 8, 0, 0), 12)
+MonLabel.TextXAlignment = Enum.TextXAlignment.Center
+
+local function Notif(t)
+	local n = New("Frame", {Size = UDim2.new(0, 210, 0, 34), Position = UDim2.new(1, -225, 0, 48), BackgroundColor3 = T.Panel, BackgroundTransparency = 0.1, BorderSizePixel = 0}, SG)
+	Corner(n)
+	Label(n, t, UDim2.new(1, -16, 1, 0), UDim2.new(0, 10, 0, 0), 12)
+	task.delay(1.6, function() n:Destroy() end)
+end
+
+-- ========== UI COMPONENTS ==========
+local function Row(name, h)
+	local f = New("Frame", {Name = name, Size = UDim2.new(1, -6, 0, h), BackgroundColor3 = T.Row, BackgroundTransparency = T.RowT, BorderSizePixel = 0}, Content)
+	Corner(f)
+	return f
+end
+
+local function Section(txt)
+	local f = Row("__sec", 40)
+	Label(f, txt, UDim2.new(1, -50, 1, -2), UDim2.new(0, 14, 0, 0), 14)
+	Label(f, "⌄", UDim2.new(0, 20, 1, -2), UDim2.new(1, -30, 0, 0), 18, Enum.Font.GothamBold)
+	local line = New("Frame", {Size = UDim2.new(1, -24, 0, 2), Position = UDim2.new(0, 12, 1, -2), BackgroundColor3 = T.Text, BorderSizePixel = 0}, f)
+	New("UIGradient", {Transparency = NumberSequence.new{
+		NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.15, 0.1),
+		NumberSequenceKeypoint.new(0.85, 0.1), NumberSequenceKeypoint.new(1, 1),
+	}}, line)
+end
+
+local function Toggle(name, def, cb)
+	local f = Row(name, 44)
+	Label(f, name, UDim2.new(1, -90, 1, 0), UDim2.new(0, 14, 0, 0))
+	local bg = New("TextButton", {Size = UDim2.new(0, 46, 0, 24), Position = UDim2.new(1, -60, 0.5, -12), BackgroundColor3 = def and T.SwitchOn or T.SwitchOff, Text = "", AutoButtonColor = false, BorderSizePixel = 0}, f)
+	Corner(bg, UDim.new(1, 0))
+	local stroke = New("UIStroke", {Color = T.Text, Thickness = 1.5, Transparency = def and 0.05 or 1}, bg)
+	local kn = New("Frame", {Size = UDim2.new(0, 16, 0, 16), Position = def and UDim2.new(1, -21, 0.5, -8) or UDim2.new(0, 5, 0.5, -8), BackgroundColor3 = def and T.KnobOn or T.KnobOff, BorderSizePixel = 0}, bg)
+	Corner(kn, UDim.new(1, 0))
+	local st = def
+	bg.MouseButton1Click:Connect(function()
+		st = not st
+		Tw(bg, 0.15, {BackgroundColor3 = st and T.SwitchOn or T.SwitchOff})
+		Tw(stroke, 0.15, {Transparency = st and 0.05 or 1})
+		Tw(kn, 0.15, {Position = st and UDim2.new(1, -21, 0.5, -8) or UDim2.new(0, 5, 0.5, -8), BackgroundColor3 = st and T.KnobOn or T.KnobOff})
+		cb(st)
+	end)
+end
+
+local function Slider(name, min, max, def, cb)
+	local f = Row(name, 62)
+	Label(f, name, UDim2.new(0.6, 0, 0, 20), UDim2.new(0, 14, 0, 8))
+	local vl = Label(f, tostring(def), UDim2.new(0.35, 0, 0, 20), UDim2.new(0.65, -14, 0, 8), 12, nil, T.SubText)
+	vl.TextXAlignment = Enum.TextXAlignment.Right
+	local bg = New("Frame", {Size = UDim2.new(1, -28, 0, 6), Position = UDim2.new(0, 14, 0, 42), BackgroundColor3 = T.Track, BorderSizePixel = 0}, f)
+	Corner(bg, UDim.new(1, 0))
+	local r = math.clamp((def - min) / (max - min), 0, 1)
+	local fill = New("Frame", {Size = UDim2.new(r, 0, 1, 0), BackgroundColor3 = T.Accent, BorderSizePixel = 0}, bg)
+	Corner(fill, UDim.new(1, 0))
+	local kn = New("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(r, 0, 0.5, 0), Size = UDim2.new(0, 14, 0, 14), BackgroundColor3 = T.Text, BorderSizePixel = 0}, bg)
+	Corner(kn, UDim.new(1, 0))
+	local hit = New("TextButton", {Size = UDim2.new(1, -16, 0, 30), Position = UDim2.new(0, 8, 0, 30), BackgroundTransparency = 1, Text = "", ZIndex = 5}, f)
+
+	local value, move, ended = def, nil, nil
+	local function set(x)
+		local rr = math.clamp((x - bg.AbsolutePosition.X) / math.max(bg.AbsoluteSize.X, 1), 0, 1)
+		value = math.floor(min + rr * (max - min) + 0.5)
+		local q = (value - min) / (max - min)
+		vl.Text = tostring(value)
+		Tw(fill, 0.08, {Size = UDim2.new(q, 0, 1, 0)})
+		Tw(kn, 0.08, {Position = UDim2.new(q, 0, 0.5, 0)})
+	end
+	local function finish()
+		if not move then return end
+		move:Disconnect()
+		ended:Disconnect()
+		move, ended = nil, nil
+		Main.Draggable = true
+		Tw(kn, 0.12, {Size = UDim2.new(0, 14, 0, 14)})
+		cb(value)
+	end
+	hit.InputBegan:Connect(function(i)
+		if i.UserInputType ~= Enum.UserInputType.MouseButton1 and i.UserInputType ~= Enum.UserInputType.Touch then return end
+		finish()
+		Main.Draggable = false
+		Tw(kn, 0.12, {Size = UDim2.new(0, 18, 0, 18)})
+		set(i.Position.X)
+		move = UIS.InputChanged:Connect(function(m)
+			if m.UserInputType == Enum.UserInputType.MouseMovement or m.UserInputType == Enum.UserInputType.Touch then set(m.Position.X) end
+		end)
+		ended = UIS.InputEnded:Connect(function(e)
+			if e.UserInputType == Enum.UserInputType.MouseButton1 or e.UserInputType == Enum.UserInputType.Touch then finish() end
+		end)
+	end)
+	f.Destroying:Connect(finish)
+end
+
+local function Btn(name, cb)
+	local b = New("TextButton", {Name = name, Size = UDim2.new(1, -6, 0, 38), BackgroundColor3 = T.Row, BackgroundTransparency = T.RowT, Text = name, TextColor3 = T.Text, TextSize = 13, Font = Enum.Font.GothamMedium, AutoButtonColor = false, BorderSizePixel = 0}, Content)
+	Corner(b)
+	b.MouseEnter:Connect(function() Tw(b, 0.12, {BackgroundColor3 = T.RowHover}) end)
+	b.MouseLeave:Connect(function() Tw(b, 0.12, {BackgroundColor3 = T.Row}) end)
+	b.MouseButton1Click:Connect(cb)
+end
+
+-- ========== ANTI LAG ENGINE ==========
+-- One rule = one reversible property change. Originals are remembered.
+local function IsFx(o)
+	return o:IsA("ParticleEmitter") or o:IsA("Trail") or o:IsA("Beam") or o:IsA("Smoke") or o:IsA("Fire") or o:IsA("Sparkles")
+end
+
+local function IsMapPart(o)
+	if not o:IsA("BasePart") or o:IsA("Terrain") then return false end
+	local m = o:FindFirstAncestorOfClass("Model")
+	return not (m and m:FindFirstChildOfClass("Humanoid"))
+end
+
+local Rules = {
+	{flag = "NoPost", prop = "Enabled", value = false, match = function(o) return o:IsA("PostEffect") end},
+	{flag = "NoPartShadows", prop = "CastShadow", value = false, match = function(o) return o:IsA("BasePart") end},
+	{flag = "NoParticles", prop = "Enabled", value = false, match = IsFx},
+	{flag = "NoLights", prop = "Enabled", value = false, match = function(o) return o:IsA("Light") end},
+	{flag = "NoSky", prop = "Density", value = 0, match = function(o) return o:IsA("Atmosphere") end},
+	{flag = "NoSky", prop = "Enabled", value = false, match = function(o) return o:IsA("Clouds") end},
+	{flag = "SmoothMat", prop = "Material", value = Enum.Material.SmoothPlastic, match = IsMapPart},
+	{flag = "SmoothMat", prop = "Reflectance", value = 0, match = IsMapPart},
+	{flag = "NoTextures", prop = "Transparency", value = 1, match = function(o)
+		if not (o:IsA("Decal") or o:IsA("Texture")) then return false end
+		return o.Parent ~= nil and IsMapPart(o.Parent)
+	end},
+	{flag = "NoMeshTex", prop = "TextureID", value = "", match = function(o) return o:IsA("MeshPart") and IsMapPart(o) end},
+}
+for _, r in ipairs(Rules) do r.saved = setmetatable({}, {__mode = "k"}) end
+
+local function Process(o)
+	for _, r in ipairs(Rules) do
+		local on = S[r.flag]
+		local old = r.saved[o]
+		if (on or old ~= nil) and r.match(o) then
+			if on then
+				if old == nil then r.saved[o] = o[r.prop] end
+				o[r.prop] = r.value
+			else
+				o[r.prop] = old
+				r.saved[o] = nil
+			end
+		end
+	end
+end
+
+-- job queue: only a few milliseconds of work per frame = no freeze
+local queue, head, count = {}, 1, 0
+
+local function Enqueue(o)
+	count = count + 1
+	queue[count] = o
+end
+
+local function ApplyRules()
+	queue, head, count = {}, 1, 0
+	for _, o in ipairs(Lighting:GetDescendants()) do Enqueue(o) end
+	for _, o in ipairs(workspace:GetDescendants()) do Enqueue(o) end
+end
+
+Connect(RS.Heartbeat, function()
+	if head > count then return end
+	local t0 = os.clock()
+	local budget = S.Budget / 1000
+	while head <= count and os.clock() - t0 < budget do
+		local o = queue[head]
+		queue[head] = nil
+		head = head + 1
+		if o and o.Parent then pcall(Process, o) end
+	end
+end)
+
+local function AnyRule()
+	for _, r in ipairs(Rules) do
+		if S[r.flag] then return true end
+	end
+	return false
+end
+
+local function OnAdded(o)
+	if AnyRule() then Enqueue(o) end
+end
+Connect(workspace.DescendantAdded, OnAdded)
+Connect(Lighting.DescendantAdded, OnAdded)
+
+-- global settings (not per object)
+local original = {}
+
+local function ApplyGlobals()
+	pcall(function()
+		if original.shadows == nil then original.shadows = Lighting.GlobalShadows end
+		if S.NoShadows then Lighting.GlobalShadows = false else Lighting.GlobalShadows = original.shadows end
+	end)
+	pcall(function()
+		local r = settings().Rendering
+		if original.quality == nil then original.quality = r.QualityLevel end
+		if S.LowQuality then r.QualityLevel = Enum.QualityLevel.Level01 else r.QualityLevel = original.quality end
+	end)
+	pcall(function()
+		local t = workspace.Terrain
+		if not original.water then
+			original.water = {t.WaterWaveSize, t.WaterWaveSpeed, t.WaterReflectance}
+		end
+		if S.SimpleWater then
+			t.WaterWaveSize, t.WaterWaveSpeed, t.WaterReflectance = 0, 0, 0
+		else
+			t.WaterWaveSize, t.WaterWaveSpeed, t.WaterReflectance = original.water[1], original.water[2], original.water[3]
+		end
+	end)
+	pcall(function()
+		if sethiddenproperty and (S.NoGrass or original.grassTouched) then
+			original.grassTouched = true
+			sethiddenproperty(workspace.Terrain, "Decoration", not S.NoGrass)
+		end
+	end)
+	pcall(function() RS:Set3dRenderingEnabled(not S.No3D) end)
+	pcall(function()
+		if S.FPSUnlock then
+			original.fpsTouched = true
+			setfpscap(S.FPSCap == 0 and 999 or S.FPSCap)
+		elseif original.fpsTouched then
+			setfpscap(60)
+		end
+	end)
+end
+
+local hidden = setmetatable({}, {__mode = "k"})
+local function ApplyHide()
+	if S.HideOthers then
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p ~= LP and p.Character then
+				for _, d in ipairs(p.Character:GetDescendants()) do
+					if d:IsA("BasePart") then
+						hidden[d] = true
+						d.LocalTransparencyModifier = 1
+					end
+				end
+			end
+		end
+	else
+		for d in pairs(hidden) do
+			d.LocalTransparencyModifier = 0
+			hidden[d] = nil
+		end
+	end
+end
+
+local function ApplyAll()
+	ApplyGlobals()
+	ApplyRules()
+	pcall(ApplyHide)
+	Mon.Visible = S.Monitor
+end
+
+local ALL_FLAGS = {"NoPost", "NoShadows", "NoPartShadows", "LowQuality", "NoParticles", "NoLights", "NoSky",
+	"SimpleWater", "NoGrass", "SmoothMat", "NoTextures", "NoMeshTex", "HideOthers", "No3D", "FPSUnlock"}
+
+local PRESETS = {
+	Ringan = {"NoPost", "NoShadows", "NoPartShadows", "FPSUnlock"},
+	Sedang = {"NoPost", "NoShadows", "NoPartShadows", "FPSUnlock", "LowQuality", "NoParticles", "SimpleWater", "NoSky"},
+	Maksimal = {"NoPost", "NoShadows", "NoPartShadows", "FPSUnlock", "LowQuality", "NoParticles", "SimpleWater", "NoSky",
+		"NoGrass", "SmoothMat", "NoTextures", "NoLights", "HideOthers"},
+}
+
+local function Preset(name)
+	for _, k in ipairs(ALL_FLAGS) do S[k] = false end
+	for _, k in ipairs(PRESETS[name] or {}) do S[k] = true end
+	ApplyAll()
+	if CurrentBuild then CurrentBuild() end
+	Notif(name and PRESETS[name] and ("Preset: " .. name) or "Semua dikembalikan")
+end
+
+-- ========== CONFIG ==========
+local function CfgPath(name)
+	name = (tostring(name or ""):gsub("[^%w_%- ]", ""))
+	if name == "" then name = "default" end
+	return ConfigFolder .. "/" .. name .. ".json", name
+end
+
+local function Save(name)
+	local path, clean = CfgPath(name)
+	local ok = pcall(function()
+		if not isfolder(ConfigFolder) then makefolder(ConfigFolder) end
+		writefile(path, HttpService:JSONEncode(S))
+	end)
+	Notif(ok and ("Saved: " .. clean) or "Gagal save")
+end
+
+local function Load(name, silent)
+	local path, clean = CfgPath(name)
+	local ok, data = pcall(function() return HttpService:JSONDecode(readfile(path)) end)
+	if not ok or type(data) ~= "table" then
+		if not silent then Notif("Config tidak ada") end
+		return
+	end
+	if silent and data.AutoLoad == false then return end
+	for k, v in pairs(data) do
+		if S[k] ~= nil and type(v) == type(S[k]) then S[k] = v end
+	end
+	ApplyAll()
+	if CurrentBuild and CurrentTabId ~= "config" then CurrentBuild() end
+	Notif("Loaded: " .. clean)
+end
+
+local function Del(name)
+	local path, clean = CfgPath(name)
+	local ok = pcall(function() delfile(path) end)
+	Notif(ok and ("Deleted: " .. clean) or "Gagal delete")
+end
+
+-- ========== TABS ==========
+local function Clear()
+	for _, c in ipairs(Content:GetChildren()) do
+		if not c:IsA("UIListLayout") then c:Destroy() end
+	end
+end
+
+-- toggle bound to a setting
+local function Opt(name, key, apply)
+	Toggle(name, S[key], function(v)
+		S[key] = v
+		if apply then apply() end
+	end)
+end
+
+local function BuildBoost()
+	Clear()
+	Section("PRESET")
+	Btn("Ringan (tampilan hampir sama)", function() Preset("Ringan") end)
+	Btn("Sedang (disarankan)", function() Preset("Sedang") end)
+	Btn("Maksimal (map berat)", function() Preset("Maksimal") end)
+	Btn("Kembalikan Semua", function() Preset() end)
+	Section("KEHALUSAN")
+	Slider("Beban proses per frame (ms)", 1, 8, S.Budget, function(v) S.Budget = v end)
+end
+
+local function BuildGraphics()
+	Clear()
+	Section("LIGHTING")
+	Opt("Matikan Blur / Bloom / DOF", "NoPost", ApplyRules)
+	Opt("Matikan Global Shadows", "NoShadows", ApplyGlobals)
+	Opt("Matikan Bayangan Part", "NoPartShadows", ApplyRules)
+	Opt("Matikan Lampu Map", "NoLights", ApplyRules)
+	Opt("Matikan Awan & Atmosphere", "NoSky", ApplyRules)
+	Opt("Kualitas Grafik Terendah", "LowQuality", ApplyGlobals)
+	Section("MAP")
+	Opt("Matikan Partikel & Trail", "NoParticles", ApplyRules)
+	Opt("Air Sederhana", "SimpleWater", ApplyGlobals)
+	Opt("Matikan Rumput Terrain", "NoGrass", ApplyGlobals)
+	Opt("Material Halus (SmoothPlastic)", "SmoothMat", ApplyRules)
+	Opt("Hapus Texture & Decal", "NoTextures", ApplyRules)
+	Opt("Hapus Texture Mesh", "NoMeshTex", ApplyRules)
+end
+
+local function BuildOther()
+	Clear()
+	Section("PEMAIN & RENDER")
+	Opt("Sembunyikan Pemain Lain", "HideOthers", ApplyHide)
+	Opt("Matikan 3D Render (AFK)", "No3D", ApplyGlobals)
+	Section("FPS")
+	Opt("FPS Unlocker", "FPSUnlock", ApplyGlobals)
+	Slider("FPS Cap (0=Unlim)", 0, 360, S.FPSCap, function(v) S.FPSCap = v ApplyGlobals() end)
+	Opt("Tampilkan FPS / Ping / RAM", "Monitor", function() Mon.Visible = S.Monitor end)
+	Section("MEMORY")
+	Btn("Bersihkan Memory", function()
+		local ok = pcall(function() collectgarbage("collect") end)
+		Notif(ok and "Memory dibersihkan" or "GC tidak didukung")
+	end)
+	Opt("Auto Clean (30 detik)", "AutoClean")
+end
+
+local function BuildConfig()
+	Clear()
+	Section("CONFIG")
+	ConfigNameBox = New("TextBox", {
+		Name = "Config Name", Size = UDim2.new(1, -6, 0, 44), BackgroundColor3 = T.Row, BackgroundTransparency = T.RowT,
+		BorderSizePixel = 0, Text = "default", PlaceholderText = "Config name...", PlaceholderColor3 = T.SubText,
+		TextColor3 = T.Text, TextSize = 13, Font = Enum.Font.GothamMedium, ClearTextOnFocus = false,
+	}, Content)
+	Corner(ConfigNameBox)
+	Opt("Auto Load 'default' saat start", "AutoLoad")
+	Btn("Save Config", function() Save(ConfigNameBox.Text) CurrentBuild() end)
+	Btn("Load Config", function() Load(ConfigNameBox.Text) end)
+	Btn("Delete Config", function() Del(ConfigNameBox.Text) CurrentBuild() end)
+	Section("SAVED CONFIGS")
+	local ok, files = pcall(function() return listfiles(ConfigFolder) end)
+	if ok and files then
+		for _, f in ipairs(files) do
+			local n = f:match("([^/\\]+)%.json$")
+			if n then Btn(n, function() ConfigNameBox.Text = n end) end
+		end
+	end
+end
+
+local tabs = {}
+local function Tab(txt, y, icon, id, build)
+	local b = New("TextButton", {Size = UDim2.new(1, 0, 0, 38), Position = UDim2.new(0, 0, 0, y), BackgroundColor3 = T.Row, BackgroundTransparency = 1, Text = "", AutoButtonColor = false, BorderSizePixel = 0}, Side)
+	Corner(b)
+	local bar = New("Frame", {Size = UDim2.new(0, 3, 0, 18), Position = UDim2.new(0, 3, 0.5, -9), BackgroundColor3 = T.Text, BorderSizePixel = 0, Visible = false}, b)
+	Corner(bar, UDim.new(1, 0))
+	Label(b, icon, UDim2.new(0, 24, 1, 0), UDim2.new(0, 14, 0, 0), 15, Enum.Font.GothamBold)
+	Label(b, txt, UDim2.new(1, -50, 1, 0), UDim2.new(0, 46, 0, 0), 14)
+	tabs[#tabs + 1] = {b = b, bar = bar}
+	local function open()
+		SearchBox.Text = ""
+		PageTitle.Text = txt
+		CurrentBuild, CurrentTabId = build, id
+		build()
+		for _, t in ipairs(tabs) do
+			t.bar.Visible = t.b == b
+			Tw(t.b, 0.15, {BackgroundTransparency = t.b == b and 0.55 or 1})
+		end
+	end
+	b.MouseButton1Click:Connect(open)
+	return open
+end
+
+local openBoost = Tab("Boost", 46, "⚡", "boost", BuildBoost)
+Tab("Grafik", 90, "👁", "gfx", BuildGraphics)
+Tab("Lainnya", 134, "⚙", "other", BuildOther)
+Tab("Config", 178, "💾", "config", BuildConfig)
+openBoost()
+
+-- ========== LOOPS ==========
+local frames, last = 0, os.clock()
+Connect(RS.RenderStepped, function()
+	frames = frames + 1
+	local now = os.clock()
+	if now - last < 0.5 then return end
+	local fps = math.floor(frames / (now - last) + 0.5)
+	frames, last = 0, now
+	local ping, mem = 0, 0
+	pcall(function() ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue()) end)
+	pcall(function() mem = math.floor(Stats:GetTotalMemoryUsageMb()) end)
+	local job = head <= count and string.format("  |  proses %d%%", math.floor(head / count * 100)) or ""
+	MonLabel.Text = string.format("FPS %d  |  Ping %d ms  |  RAM %d MB%s", fps, ping, mem, job)
+end)
+
+task.spawn(function()
+	local n = 0
+	while alive do
+		task.wait(2)
+		n = n + 1
+		if S.HideOthers then pcall(ApplyHide) end
+		if S.AutoClean and n % 15 == 0 then pcall(function() collectgarbage("collect") end) end
+	end
+end)
+
+Connect(UIS.InputBegan, function(i, typing)
+	if not typing and i.KeyCode == Enum.KeyCode.RightControl then Main.Visible = not Main.Visible end
+end)
+
+-- running the script again replaces this instance cleanly
+env.BZXAntiLagStop = function()
+	alive = false
+	for _, k in ipairs(ALL_FLAGS) do S[k] = false end
+	ApplyGlobals()
+	pcall(ApplyHide)
+	for _, r in ipairs(Rules) do
+		for o, old in pairs(r.saved) do pcall(function() o[r.prop] = old end) end
+	end
+	for _, c in ipairs(conns) do c:Disconnect() end
+	SG:Destroy()
+end
+
+Load("default", true)
+Notif("BZX Anti Lag siap")
